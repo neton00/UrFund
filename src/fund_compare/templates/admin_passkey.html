@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}관리자 패스키{% endblock %}
+{% block content %}
+<section class="narrow" id="admin-passkey"
+         data-csrf="{{ csrf_token() }}"
+         data-options-url="{{ url_for('admin_passkeys.options') }}"
+         data-finish-url="{{ url_for('admin_passkeys.finish') }}">
+  <h1>관리자 패스키</h1>
+  <form class="panel stack">
+    {% if not has_passkey %}
+      <label>등록 코드<input type="password" name="enrollment-code" maxlength="512" autocomplete="off" required></label>
+    {% endif %}
+    <button type="submit">{{ '패스키로 인증' if has_passkey else '패스키 등록' }}</button>
+    <p class="notice error" role="alert" hidden></p>
+  </form>
+</section>
+<script src="{{ url_for('static', filename='admin_passkey.js') }}" defer></script>
+{% endblock %}

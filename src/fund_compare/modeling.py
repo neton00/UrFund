@@ -11,11 +11,13 @@ from .common import messages
 
 def load_base(settings):
     revision = settings.get("revision")
-    tokenizer = AutoTokenizer.from_pretrained(settings["id"], revision=revision)
+    tokenizer = AutoTokenizer.from_pretrained(settings["id"], revision=revision, trust_remote_code=False)
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
     dtype = torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else torch.float32
-    model = AutoModelForCausalLM.from_pretrained(settings["id"], revision=revision, dtype=dtype)
+    model = AutoModelForCausalLM.from_pretrained(
+        settings["id"], revision=revision, dtype=dtype, use_safetensors=True, trust_remote_code=False,
+    )
     return model, tokenizer
 
 

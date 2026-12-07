@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import logging
 import os
 import re
 import secrets
@@ -14,20 +15,24 @@ from time import perf_counter, time
 from zoneinfo import ZoneInfo
 
 import click
-from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, abort, current_app, flash, g, jsonify, redirect, render_template, request, session, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect, generate_csrf
 from itsdangerous import BadData, URLSafeTimedSerializer
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from werkzeug.security import check_password_hash, generate_password_hash
-
+from .admin_passkeys import register_admin_passkeys
 from .catalog_db import FUND_TYPES, catalog_search_condition, open_catalog, products
 from .common import read_config
 from .conversation import MAX_MESSAGE_LENGTH, Conversation, conversation_turn
-from .member_db import MemberStore
+from .member_db import MemberStore, session_digest
+from .security import (
+    MIN_PASSWORD_LENGTH, hash_password, load_password_blocklist, needs_password_rehash,
+    password_error, verify_password,
+)
 
 
-UNKNOWN_PASSWORD_HASH = generate_password_hash(secrets.token_hex(24))
+UNKNOWN_PASSWORD_HASH = hash_password(secrets.token_hex(24))
+USERNAME_PATTERN = re.compile(r"[a-z0-9_.-]{3,32}")
 RISK_OPTIONS = {
     1: "매우 높은 위험", 2: "높은 위험", 3: "다소 높은 위험",
     4: "보통 위험", 5: "낮은 위험", 6: "매우 낮은 위험",
@@ -38,14 +43,12 @@ FUND_FIELDS = (
 )
 
 
-def validated_account(username, display_name, password):
-    if not re.fullmatch(r"[a-z0-9_.-]{3,32}", username):
+def validated_account(username, display_name, password, blocklist):
+    if not USERNAME_PATTERN.fullmatch(username):
         return "아이디는 영문 소문자·숫자·밑줄·점·하이픈으로 3~32자 입력해 주세요."
     if not 1 <= len(display_name) <= 40:
         return "표시 이름을 1~40자로 입력해 주세요."
-    if not 8 <= len(password) <= 128:
-        return "비밀번호를 8~128자로 입력해 주세요."
-    return None
+    return password_error(password, username, blocklist)
 
 
 def login_required(view):
@@ -65,6 +68,10 @@ def admin_required(view):
     def guarded(*args, **kwargs):
         if g.member["role"] != "admin":
             abort(403)
+        if current_app.config["ADMIN_PASSKEY_ORIGIN"] and g.member["passkey_verified_until"] <= int(time()):
+            if api_request():
+                return jsonify(error="웹 회원 관리 화면에서 관리자 패스키 인증을 완료해 주세요."), 403
+            return redirect(url_for("admin_passkeys.checkpoint"))
         return view(*args, **kwargs)
     return guarded
 
@@ -107,46 +114,79 @@ def create_app(test_config=None):
         MEMBERS_DB=Path(os.getenv("URFUND_MEMBERS_DB") or Path(app.instance_path) / "members.sqlite3"),
         MEMBERS_URL=os.getenv("URFUND_MEMBERS_URL"),
         CATALOG_DB=Path(os.getenv("URFUND_LOCAL_CATALOG") or Path(app.instance_path) / "catalog.sqlite3"),
+        DB_TLS_CA=os.getenv("URFUND_DB_TLS_CA"),
+        ADMIN_PASSKEY_ORIGIN=os.getenv("URFUND_ADMIN_PASSKEY_ORIGIN"),
+        PASSWORD_BLOCKLIST_PATH=os.getenv("URFUND_PASSWORD_BLOCKLIST"),
+        SESSION_COOKIE_NAME="__Host-urfund" if production else "session",
+        SESSION_COOKIE_PATH="/",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.getenv("URFUND_HTTPS") == "1",
         MAX_CONTENT_LENGTH=64 * 1024,
         PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),
+        SESSION_IDLE_TIMEOUT_SECONDS=15 * 60,
         SESSION_REFRESH_EACH_REQUEST=False,
         OPEN_REGISTRATION=not production,
         AUTH_WINDOW_SECONDS=300,
         LOGIN_ATTEMPTS=12,
+        ACCOUNT_LOGIN_ATTEMPTS=8,
         REGISTRATION_ATTEMPTS=6,
         MODEL_CONFIG=Path("configs/experiment.toml"),
         CATALOG_VERSION=os.getenv("URFUND_CATALOG_VERSION"),
         CATALOG_AS_OF=os.getenv("URFUND_CATALOG_AS_OF"),
+        MIN_PASSWORD_LENGTH=MIN_PASSWORD_LENGTH,
     )
     if test_config:
         app.config.update(test_config)
+    password_blocklist = load_password_blocklist(app.config["PASSWORD_BLOCKLIST_PATH"])
     if production and (not secret or len(secret) < 32 or not app.config["SESSION_COOKIE_SECURE"]):
         raise RuntimeError("Production requires a persistent secret and HTTPS session cookies.")
-    member_store = MemberStore(app.config["MEMBERS_DB"], app.config["MEMBERS_URL"])
+    if production:
+        app.logger.setLevel(logging.INFO)
+    member_store = MemberStore(app.config["MEMBERS_DB"], app.config["MEMBERS_URL"],
+                               require_tls=production, ca_file=app.config["DB_TLS_CA"])
     if member_store.remote:
         member_store.verify_schema()
     member_columns = member_store.members.c
-    catalog = open_catalog(app.config["CATALOG_DB"])
+    catalog = open_catalog(app.config["CATALOG_DB"], require_tls=production, ca_file=app.config["DB_TLS_CA"])
     recommendation_lock = Lock()
     recommender = None
     recommendation_version = "configured"
     CSRFProtect(app)
     conversation_tokens = URLSafeTimedSerializer(app.secret_key, salt=f"urfund-conversation-v1:{member_store.session_scope}")
 
-    def check_attempt(action, limit):
+    def rate_key(kind, identifier):
+        key = app.secret_key.encode() if isinstance(app.secret_key, str) else app.secret_key
+        return hmac.new(key, f"{kind}:{identifier}".encode(), hashlib.sha256).hexdigest()
+
+    def check_attempt(action, limit, client_key=None):
         seconds = app.config["AUTH_WINDOW_SECONDS"]
         window = int(time()) // seconds
-        key = app.secret_key.encode() if isinstance(app.secret_key, str) else app.secret_key
-        address = (request.remote_addr or "unknown").encode()
-        client_key = hmac.new(key, address, hashlib.sha256).hexdigest()
+        if client_key is None:
+            client_key = rate_key("ip", request.remote_addr or "unknown")
         if member_store.take_attempt(action, client_key, window, limit):
             return None
         message = "요청이 많습니다. 잠시 기다렸다가 다시 시도해 주세요."
         response = jsonify(error=message) if api_request() else render_template("error.html", message=message)
         return response, 429, {"Retry-After": str(seconds - int(time()) % seconds)}
+
+    if app.config["ADMIN_PASSKEY_ORIGIN"]:
+        register_admin_passkeys(
+            app, member_store, production=production, login_required=login_required,
+            rate_limit=lambda: check_attempt("admin_passkey", app.config["ACCOUNT_LOGIN_ATTEMPTS"],
+                                             rate_key("account", g.member["username"])),
+        )
+
+    def open_member_session(member_id, version):
+        handle = member_store.create_session(
+            member_id, version, int(time()), int(app.permanent_session_lifetime.total_seconds()),
+            app.config["SESSION_IDLE_TIMEOUT_SECONDS"],
+        )
+        member_store.revoke_session(session.get("auth_session"))
+        session.clear()
+        session.permanent = True
+        session.update(auth_session=handle, member_store=member_store.session_scope)
+        g.pop("csrf_token", None)
 
     def get_recommender():
         nonlocal recommender, recommendation_version
@@ -179,20 +219,25 @@ def create_app(test_config=None):
     @app.before_request
     def identify_member():
         g.member = None
-        member_id = session.get("member_id")
-        if member_id is not None:
+        if session.get("auth_session") is not None or "member_id" in session:
             if session.get("member_store") == member_store.session_scope:
-                g.member = member_store.find(
-                    member_columns.id == member_id, member_columns.active == 1,
-                    member_columns.session_version == session.get("session_version"),
+                g.member = member_store.member_for_session(
+                    session.get("auth_session"), int(time()), app.config["SESSION_IDLE_TIMEOUT_SECONDS"],
                 )
             if g.member is None:
                 session.clear()
 
     @app.after_request
-    def prevent_private_caching(response):
-        if api_request() or g.get("member") is not None:
+    def protect_response(response):
+        if api_request() or g.get("member") is not None or request.endpoint in ("login", "register"):
             response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        if production:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     @app.errorhandler(CSRFError)
@@ -244,11 +289,11 @@ def create_app(test_config=None):
             username = field("username").strip().lower()
             display_name = field("display_name").strip()
             password = field("password")
-            error = validated_account(username, display_name, password)
+            error = validated_account(username, display_name, password, password_blocklist)
             status = 400
             if not error:
                 try:
-                    member_store.add(username, display_name, generate_password_hash(password))
+                    member_store.add(username, display_name, hash_password(password))
                 except IntegrityError:
                     error = "이미 사용 중인 아이디입니다."
                     status = 409
@@ -272,16 +317,21 @@ def create_app(test_config=None):
                 return limited
             username = field("username").strip().lower()
             password = field("password")
+            account_key = rate_key("account", username) if USERNAME_PATTERN.fullmatch(username) else None
+            if account_key is not None:
+                limited = check_attempt("login_account", app.config["ACCOUNT_LOGIN_ATTEMPTS"], account_key)
+                if limited:
+                    return limited
             member = member_store.find(member_columns.username == username)
             password_hash = UNKNOWN_PASSWORD_HASH if member is None else member["password_hash"]
-            if len(password) <= 128 and check_password_hash(password_hash, password) and member and member["active"]:
-                session.clear()
-                session.permanent = True
-                session.update(member_id=member["id"], session_version=member["session_version"],
-                               member_store=member_store.session_scope)
+            if verify_password(password_hash, password) and member and member["active"]:
+                if needs_password_rehash(password_hash):
+                    member_store.update(member_columns.id == member["id"], member_columns.password_hash == password_hash,
+                                        password_hash=hash_password(password))
+                open_member_session(member["id"], member["session_version"])
+                if account_key is not None:
+                    member_store.clear_attempts("login_account", account_key)
                 if api_request():
-                    if hasattr(g, "csrf_token"):
-                        del g.csrf_token
                     return jsonify(member=member_payload(member), csrf_token=generate_csrf())
                 return redirect(url_for("advisor"))
             response = outcome("로그인할 수 없습니다. 아이디와 비밀번호를 확인해 주세요.", "login", 401)
@@ -292,6 +342,7 @@ def create_app(test_config=None):
     @app.post("/api/logout")
     @app.post("/logout")
     def logout():
+        member_store.revoke_session(session.get("auth_session"))
         session.clear()
         if api_request():
             if hasattr(g, "csrf_token"):
@@ -375,20 +426,21 @@ def create_app(test_config=None):
             return jsonify(error=f"메시지를 1~{MAX_MESSAGE_LENGTH:,}자로 입력해 주세요."), 400
         state = Conversation()
         token = payload.get("conversation_token")
+        auth_digest = session_digest(session["auth_session"])
         if token is not None:
             try:
                 if not isinstance(token, str) or len(token) > 4096:
                     raise BadData("Invalid conversation token")
                 previous = conversation_tokens.loads(token, max_age=30 * 60)
-                if previous["member"] != g.member["id"]:
-                    raise BadData("Conversation belongs to another member")
+                if previous["session"] != auth_digest:
+                    raise BadData("Conversation belongs to another session")
                 state = Conversation.from_dict(previous["state"])
             except (BadData, TypeError, KeyError):
                 return jsonify(error="대화가 만료됐어요. 새 대화를 시작해 주세요.", code="conversation_expired"), 400
 
         def reply(service):
             result = conversation_turn(service, state, message)
-            return {**result, "conversation_token": conversation_tokens.dumps({"member": g.member["id"],
+            return {**result, "conversation_token": conversation_tokens.dumps({"session": auth_digest,
                                                                                 "state": asdict(state)})}
 
         return model_response(reply)
@@ -424,22 +476,29 @@ def create_app(test_config=None):
             error = None
             if not 1 <= len(display_name) <= 40:
                 error = "표시 이름을 1~40자로 입력해 주세요."
-            elif replacement and not (
-                8 <= len(replacement) <= 128 and len(current) <= 128
-                and check_password_hash(g.member["password_hash"], current)
-            ):
-                error = "현재 비밀번호와 새 비밀번호 길이(8~128자)를 확인해 주세요."
-            else:
+            elif replacement:
+                limited = check_attempt("password_change", app.config["ACCOUNT_LOGIN_ATTEMPTS"],
+                                        rate_key("account", g.member["username"]))
+                if limited:
+                    return limited
+                if not verify_password(g.member["password_hash"], current):
+                    error = "현재 비밀번호를 확인해 주세요."
+                else:
+                    error = password_error(replacement, g.member["username"], password_blocklist)
+            if not error:
                 changes = {"display_name": display_name}
+                version = g.member["session_version"]
                 if replacement:
-                    changes.update(password_hash=generate_password_hash(replacement),
+                    changes.update(password_hash=hash_password(replacement),
                                    session_version=member_columns.session_version + 1)
                 changed = member_store.update(
                     member_columns.id == g.member["id"], member_columns.active == 1,
-                    member_columns.session_version == session["session_version"], **changes,
+                    member_columns.session_version == version, **changes,
                 )
                 if replacement and changed:
-                    session["session_version"] += 1
+                    open_member_session(g.member["id"], version + 1)
+                    member_store.clear_attempts("password_change", rate_key("account", g.member["username"]))
+                    app.logger.info("account audit action=password_changed member_id=%s", g.member["id"])
                 if not changed:
                     if api_request():
                         return jsonify(error="다시 로그인해 주세요."), 401
@@ -455,6 +514,7 @@ def create_app(test_config=None):
     @admin_required
     def members():
         rows = member_store.list_members()
+        app.logger.info("member audit action=list actor_id=%s count=%s", g.member["id"], len(rows))
         if api_request():
             return jsonify(members=[member_payload(row) for row in rows])
         return render_template("members.html", members=rows)
@@ -476,19 +536,21 @@ def create_app(test_config=None):
         if target["role"] == "admin":
             abort(403)
         new_active = int(action == "enable")
-        member_store.update(
+        changed = member_store.update(
             member_columns.id == member_id, member_columns.role == "member", member_columns.active != new_active,
             active=new_active, session_version=member_columns.session_version + 1,
         )
+        app.logger.info("member audit action=%s actor_id=%s target_id=%s changed=%s",
+                        action, g.member["id"], member_id, bool(changed))
         return outcome("회원 상태를 변경했어요.", "members")
 
     def provision(username, display_name, password, role):
         username, display_name = username.strip().lower(), display_name.strip()
-        error = validated_account(username, display_name, password)
+        error = validated_account(username, display_name, password, password_blocklist)
         if error:
             raise click.ClickException(error)
         try:
-            member_store.add(username, display_name, generate_password_hash(password), role)
+            member_store.add(username, display_name, hash_password(password), role)
         except IntegrityError as error:
             raise click.ClickException("이미 사용 중인 아이디입니다.") from error
         click.echo("계정을 생성했어요.")

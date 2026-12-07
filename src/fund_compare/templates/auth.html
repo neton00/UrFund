@@ -15,7 +15,7 @@
         <label>표시 이름<input name="display_name" required maxlength="40" autocomplete="nickname" value="{{ request.form.get('display_name', '') }}"></label>
       {% endif %}
       <label>아이디<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" value="{{ request.form.get('username', '') }}"></label>
-      <label>비밀번호<input name="password" type="password" required maxlength="128" autocomplete="{{ 'new-password' if registering else 'current-password' }}" {% if registering %}minlength="8"{% endif %}></label>
+      <label>비밀번호<input name="password" type="password" required maxlength="128" autocomplete="{{ 'new-password' if registering else 'current-password' }}" {% if registering %}minlength="{{ config['MIN_PASSWORD_LENGTH'] }}"{% endif %}></label>
       <button type="submit">{{ "가입하기" if registering else "로그인" }}</button>
     </form>
     <p class="switch">

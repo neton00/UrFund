@@ -11,6 +11,7 @@ from sqlalchemy import Column, Index, Integer, MetaData, String, Table, Text, cr
 
 from .common import read_jsonl
 from .prepare import normalize
+from .security import remote_db_engine
 from .theme_search import THEMES
 
 metadata = MetaData()
@@ -45,10 +46,12 @@ def catalog_search_condition(query, *, use_theme_aliases=False):
     ))
 
 
-def open_catalog(local_path):
+def open_catalog(local_path, *, require_tls=False, ca_file=None):
     remote_url = os.getenv("URFUND_CATALOG_URL")
+    if remote_url:
+        return remote_db_engine(remote_url, require_tls=require_tls, ca_file=ca_file)
     file_uri = quote(Path(local_path).resolve().as_posix(), safe="/:")
-    return create_engine(remote_url or f"sqlite:///file:{file_uri}?mode=ro&uri=true", pool_pre_ping=True)
+    return create_engine(f"sqlite:///file:{file_uri}?mode=ro&uri=true", pool_pre_ping=True)
 
 
 def read_product_details(engine, product_ids):

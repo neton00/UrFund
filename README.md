@@ -56,7 +56,7 @@ uv run --locked python -m src.fund_compare.constrained_experiment
 
 ## 환경과 데이터
 
-- Python 3.11과 uv를 사용한다. Linux 및 Windows의 NVIDIA 학습 환경에는 CUDA 12.8용 PyTorch가 설치된다.
+- Python 3.11과 uv를 사용한다. Linux 및 Windows의 NVIDIA 학습 환경에는 CUDA 13.0용 PyTorch가 설치된다. CUDA 13 지원 드라이버를 사용한다.
 - AI Hub에서 증권 상품 비교 추천형 학습·검증 라벨과 증권 원천 상품 데이터를 받아 `aihub_data/` 아래에 압축을 푼다. [AI Hub 데이터셋](https://aihub.or.kr/aihubdata/data/view.do?aihubDataSe=data&currMenu=115&dataSetSn=71938&topMenu=100)
 - 원본 JSON, 전처리 JSONL, 모델 가중치 및 생성 결과는 로컬에 보관한다. 제출이나 공개 범위는 AI Hub 이용 조건에 따른다.
 - 첫 모델 실행 시 `Qwen/Qwen2.5-1.5B-Instruct` 가중치를 Hugging Face에서 받는다. [모델 카드](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct)
@@ -165,7 +165,7 @@ uv run --locked flask --app src.fund_compare.web_app:create_app run --host 127.0
 
 브라우저에서 `http://127.0.0.1:5000`을 연다. 일반 회원은 회원가입 후 로그인하고, 내 계정에서 표시 이름과 비밀번호를 바꿀 수 있다. 관리자는 회원 목록을 보고 일반 회원을 활성화하거나 비활성화할 수 있다. `create-admin`은 관리자 아이디, 표시 이름, 비밀번호를 대화형으로 입력받는다.
 
-로컬 기본 설정에서 회원 계정과 상품 카탈로그는 각각 `instance/members.sqlite3`, `instance/catalog.sqlite3`에 저장된다. 배포 시 `URFUND_MEMBERS_URL`과 `URFUND_CATALOG_URL`로 같은 MariaDB의 회원 테이블과 상품 테이블에 연결할 수 있다. 회원 테이블 생성과 SQLite 계정 이관은 [운영 문서](OPERATIONS.md)를 따른다. 비밀번호는 해시로 저장되며 일반 회원의 관리자 화면 접근은 서버에서 검사한다. 개발 설정에서는 앱 프로세스를 다시 시작하면 로그인 세션이 만료된다. 고정 세션 키가 필요한 환경에서는 `URFUND_SECRET_KEY`를 환경 변수로 제공하고, HTTPS 환경에서는 `URFUND_HTTPS=1`을 설정한다.
+로컬 기본 설정에서 회원 계정과 상품 카탈로그는 각각 `instance/members.sqlite3`, `instance/catalog.sqlite3`에 저장된다. 새 비밀번호는 15~128자로 입력하면 Argon2id 해시로 저장된다. 로그아웃하면 해당 로그인 세션이 서버에서 폐기된다. 배포 시 `URFUND_MEMBERS_URL`과 `URFUND_CATALOG_URL`로 같은 MariaDB에 연결할 수 있다. 회원 테이블 갱신, 운영 TLS와 관리자 패스키 설정은 [운영 문서](OPERATIONS.md)를 따른다.
 
 허용된 MariaDB 상품 스냅샷이 있으면 `URFUND_CATALOG_URL`에 SQLAlchemy 접속 URL을 환경 변수로 설정해 상품 조회와 Python 비교 모델에 사용할 수 있다. 예시 형식은 `mysql+pymysql://USER:PASSWORD@HOST/prog55?charset=utf8mb4`이며, 스키마는 `db/schema.sql`에 있다. 상품 화면은 키워드·유형·위험등급을 기준으로 카탈로그를 조회한다.
 

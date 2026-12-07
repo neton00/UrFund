@@ -1,14 +1,22 @@
+import base64
+import hashlib
 import json
+import secrets
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import cbor2
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import create_engine
+from werkzeug.security import generate_password_hash
 
 from src.fund_compare.catalog_db import metadata, products
 from src.fund_compare.contrast import MATURITY, RISK
 from src.fund_compare.intent import CLARIFY, TERM, Constraint, question_constraints, verify_intent
+from src.fund_compare.member_db import MemberStore
 from src.fund_compare.recommend import RecommendationService, check_explanation, comparison_text, facts_for
 from src.fund_compare.theme_search import read_theme
 from src.fund_compare.web_app import create_app
@@ -104,7 +112,7 @@ class APIComparisonTests(unittest.TestCase):
             "RECOMMENDER_FACTORY": StubComparison, "LOGIN_ATTEMPTS": 2,
         })
         self.client = self.app.test_client()
-        self.credentials = {"username": "test_user", "display_name": "테스트", "password": "fake-password"}
+        self.credentials = {"username": "test_user", "display_name": "테스트", "password": "fake-project-password"}
 
     def csrf(self):
         return {"X-CSRFToken": self.client.get("/api/session").json["csrf_token"]}
@@ -149,6 +157,117 @@ class APIComparisonTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/register", json=self.credentials, headers=self.csrf()).status_code, 403)
         codes = [self.client.post("/api/login", json=self.credentials, headers=self.csrf()).status_code for _ in range(3)]
         self.assertEqual(codes, [401, 401, 429])
+
+    def test_login_account_limit_tracks_one_account_across_client_addresses(self):
+        self.app.config["ACCOUNT_LOGIN_ATTEMPTS"] = 2
+        for suffix, expected in ((1, 401), (2, 401), (3, 429)):
+            reply = self.client.post("/api/login", json=self.credentials, headers=self.csrf(),
+                                     environ_overrides={"REMOTE_ADDR": f"192.0.2.{suffix}"})
+            self.assertEqual(reply.status_code, expected)
+
+    def test_logout_deletes_the_server_session_and_sends_security_headers(self):
+        self.login()
+        store = MemberStore(self.app.config["MEMBERS_DB"])
+        self.addCleanup(store.engine.dispose)
+        with store.engine.connect() as db:
+            self.assertEqual(len(db.execute(store.sessions.select()).all()), 1)
+        reply = self.client.post("/api/logout", json={}, headers=self.csrf())
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(reply.headers["Cache-Control"], "no-store")
+        self.assertIn("frame-ancestors 'none'", reply.headers["Content-Security-Policy"])
+        with store.engine.connect() as db:
+            self.assertEqual(db.execute(store.sessions.select()).all(), [])
+        self.assertIsNone(self.client.get("/api/session").json["member"])
+
+    def test_password_change_rejects_weak_password_and_keeps_the_current_login(self):
+        self.login()
+        account = {"display_name": "테스트", "current_password": self.credentials["password"]}
+        for weak in ("short-password", "passwordpassword"):
+            response = self.client.post("/api/account", json={**account, "new_password": weak}, headers=self.csrf())
+            self.assertEqual(response.status_code, 400)
+        response = self.client.post("/api/account", json={**account, "new_password": "new-long-demo-password"},
+                                    headers=self.csrf())
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNotNone(self.client.get("/api/session").json["member"])
+        store = MemberStore(self.app.config["MEMBERS_DB"])
+        self.addCleanup(store.engine.dispose)
+        self.assertTrue(store.find(store.members.c.username == self.credentials["username"])["password_hash"]
+                        .startswith("$argon2id$"))
+
+    def test_legacy_account_logs_in_and_is_rehashed(self):
+        store = MemberStore(self.app.config["MEMBERS_DB"])
+        self.addCleanup(store.engine.dispose)
+        legacy = {"username": "legacy_user", "password": "legacy-pass"}
+        store.add(legacy["username"], "기존 회원", generate_password_hash(legacy["password"]))
+
+        response = self.client.post("/api/login", json=legacy, headers=self.csrf())
+
+        self.assertEqual(response.status_code, 200)
+        member = store.find(store.members.c.username == legacy["username"])
+        self.assertTrue(member["password_hash"].startswith("$argon2id$"))
+        self.assertIsNotNone(self.client.get("/api/session").json["member"])
+
+    def test_admin_passkey_registration_and_step_up(self):
+        self.app = create_app({**self.app.config, "ADMIN_PASSKEY_ORIGIN": "http://localhost", "LOGIN_ATTEMPTS": 8})
+        self.client = self.app.test_client()
+        self.login()
+        self.assertEqual(self.client.get("/api/admin/members").status_code, 403)
+        self.assertEqual(self.client.post("/api/admin/passkey/options", json={}, headers=self.csrf()).status_code, 403)
+        runner = self.app.test_cli_runner()
+        admin = {"username": "demo_admin", "password": "demo-admin-local-password"}
+        created = runner.invoke(args=["create-admin", "--username", admin["username"], "--display-name", "관리자",
+                                      "--password", admin["password"]])
+        self.assertEqual(created.exit_code, 0)
+
+        self.client = self.app.test_client()
+        self.assertEqual(self.client.post("/api/login", json=admin, headers=self.csrf()).status_code, 200)
+        self.assertEqual(self.client.get("/api/admin/members").status_code, 403)
+        self.assertEqual(self.client.post("/api/admin/passkey/options", json={}, headers=self.csrf()).status_code, 403)
+        code = runner.invoke(args=["issue-admin-passkey-code", "--username", admin["username"]])
+        self.assertEqual(code.exit_code, 0)
+        registration = self.client.post("/api/admin/passkey/options", json={"enrollment_code": code.output.strip()},
+                                        headers=self.csrf())
+        self.assertEqual(registration.status_code, 200)
+        self.assertEqual(registration.json["purpose"], "register")
+
+        def encode(data):
+            return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+        def client_data(kind, challenge):
+            return json.dumps({"type": kind, "challenge": challenge, "origin": "http://localhost"}).encode()
+
+        private_key = ec.generate_private_key(ec.SECP256R1())
+        public_key = private_key.public_key().public_numbers()
+        cose_key = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: public_key.x.to_bytes(32, "big"),
+                                -3: public_key.y.to_bytes(32, "big")})
+        credential_id = secrets.token_bytes(32)
+        credential = {"id": encode(credential_id), "rawId": encode(credential_id), "type": "public-key"}
+        rp_hash = hashlib.sha256(b"localhost").digest()
+        auth_data = rp_hash + b"\x45" + bytes(20) + len(credential_id).to_bytes(2, "big") + credential_id + cose_key
+        attestation = cbor2.dumps({"fmt": "none", "authData": auth_data, "attStmt": {}})
+        registered = self.client.post("/api/admin/passkey/finish", headers=self.csrf(), json={"credential": {
+            **credential, "response": {"attestationObject": encode(attestation), "clientDataJSON": encode(client_data(
+                "webauthn.create", registration.json["options"]["challenge"],
+            ))},
+        }})
+        self.assertEqual(registered.status_code, 200)
+        self.assertEqual(self.client.get("/api/admin/members").status_code, 200)
+
+        self.client = self.app.test_client()
+        self.assertEqual(self.client.post("/api/login", json=admin, headers=self.csrf()).status_code, 200)
+        self.assertEqual(self.client.get("/api/admin/members").status_code, 403)
+        assertion = self.client.post("/api/admin/passkey/options", json={}, headers=self.csrf())
+        self.assertEqual(assertion.status_code, 200)
+        self.assertEqual(assertion.json["purpose"], "verify")
+        data = client_data("webauthn.get", assertion.json["options"]["challenge"])
+        auth_data = rp_hash + b"\x05" + (1).to_bytes(4, "big")
+        signature = private_key.sign(auth_data + hashlib.sha256(data).digest(), ec.ECDSA(hashes.SHA256()))
+        verified = self.client.post("/api/admin/passkey/finish", headers=self.csrf(), json={"credential": {
+            **credential, "response": {"authenticatorData": encode(auth_data), "clientDataJSON": encode(data),
+                                        "signature": encode(signature)},
+        }})
+        self.assertEqual(verified.status_code, 200)
+        self.assertEqual(self.client.get("/api/admin/members").status_code, 200)
 
     def test_conversation_applies_preferences_over_multiple_turns(self):
         self.login()

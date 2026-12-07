@@ -6,6 +6,7 @@ from pathlib import Path
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from src.fund_compare.member_db import MemberStore
+from src.fund_compare.security import hash_password, needs_password_rehash, verify_password
 
 
 class MemberMigrationTests(unittest.TestCase):
@@ -44,3 +45,25 @@ class MemberMigrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "충돌"):
             self.target.import_sqlite_members(self.source)
         self.assertEqual([row["username"] for row in self.target.list_members()], ["old_member"])
+
+    def test_session_expiration_and_revocation_are_per_session(self):
+        self.target.import_sqlite_members(self.source)
+        first = self.target.create_session(2, 3, now=100, lifetime=300, idle_timeout=120)
+        second = self.target.create_session(2, 3, now=100, lifetime=300, idle_timeout=120)
+        self.assertEqual(self.target.member_for_session(first, now=101, idle_timeout=120)["id"], 2)
+        self.target.revoke_session(first)
+        self.assertIsNone(self.target.member_for_session(first, now=101, idle_timeout=120))
+        self.assertIsNotNone(self.target.member_for_session(second, now=161, idle_timeout=120))
+        self.assertIsNotNone(self.target.member_for_session(second, now=250, idle_timeout=120))
+        self.assertIsNone(self.target.member_for_session(second, now=370, idle_timeout=120))
+
+    def test_password_helper_supports_existing_hashes_and_argon2id(self):
+        password = "migration-test-password"
+        legacy_hash = generate_password_hash(password)
+        self.assertTrue(verify_password(legacy_hash, password))
+        self.assertTrue(needs_password_rehash(legacy_hash))
+        modern_hash = hash_password(password)
+        self.assertTrue(modern_hash.startswith("$argon2id$"))
+        self.assertTrue(verify_password(modern_hash, password))
+        self.assertFalse(verify_password(modern_hash, "wrong-password"))
+        self.assertFalse(needs_password_rehash(modern_hash))
