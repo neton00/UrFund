@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}내 계정{% endblock %}
+{% block content %}
+<section class="narrow">
+  <h1>내 계정</h1>
+  <p class="muted">{{ g.member['username'] }}</p>
+  <div class="panel">
+    <form method="post" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>표시 이름<input name="display_name" required maxlength="40" autocomplete="nickname" value="{{ g.member['display_name'] }}"></label>
+      <fieldset>
+        <legend>비밀번호 변경</legend>
+        <p class="muted small">비밀번호를 바꿀 때만 아래 항목을 입력하세요.</p>
+        <label>현재 비밀번호<input name="current_password" type="password" maxlength="128" autocomplete="current-password"></label>
+        <label>새 비밀번호<input name="new_password" type="password" minlength="8" maxlength="128" autocomplete="new-password"></label>
+      </fieldset>
+      <button type="submit">변경 사항 저장</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

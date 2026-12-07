@@ -1,0 +1,1 @@
+"""Financial product comparison generation."""

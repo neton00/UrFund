@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}상품 검색{% endblock %}
+{% block content %}
+<section>
+  <h1>펀드 상품 검색</h1>
+  <p class="muted">상품명이나 투자전략에서 키워드를 찾습니다. 투자 조건을 설명하고 추천을 받으려면 <a href="{{ url_for('advisor') }}">AI 추천</a>을 이용하세요.</p>
+  <form class="panel filters" method="get">
+    <label>검색어<input name="q" maxlength="200" placeholder="예: 배당주, 채권" value="{{ question }}"></label>
+    <label>상품 유형<select name="type">
+      <option value="">전체 유형</option>
+      {% for type in fund_types %}<option {% if type == product_type %}selected{% endif %}>{{ type }}</option>{% endfor %}
+    </select></label>
+    <label>위험등급<select name="risk">
+      <option value="">전체 등급</option>
+      {% for grade, caption in risk_options.items() %}<option value="{{ grade }}" {% if grade == risk %}selected{% endif %}>{{ grade }}등급 · {{ caption }}</option>{% endfor %}
+    </select></label>
+    <button type="submit">검색</button>
+    {% if question or product_type or risk %}<a class="reset" href="{{ url_for('funds') }}">초기화</a>{% endif %}
+  </form>
+  <div class="results-heading"><h2>상품 목록</h2><p class="muted">{{ "{:,}".format(total) }}건{% if total > results|length %} 중 {{ results|length }}건 표시{% endif %}</p></div>
+  {% if not results %}<p class="panel">검색 조건에 해당하는 상품이 없어요.</p>{% endif %}
+  <div class="fund-grid">
+    {% for fund in results %}
+      <article class="panel fund">
+        <p class="fund-type">{{ fund["product_type"] }}</p>
+        <h3>{{ fund["product_name"] }}</h3>
+        <dl>
+          <div><dt>위험등급</dt><dd>{{ fund["risk_grade_label"] }}</dd></div>
+          <div><dt>만기</dt><dd>{{ fund["maturity_type"] }}</dd></div>
+          <div><dt>원금보장 유형</dt><dd>{{ fund["protected_type"] }}</dd></div>
+        </dl>
+      </article>
+    {% endfor %}
+  </div>
+  {% if page > 1 or total > page * 12 %}
+    <nav aria-label="상품 목록 페이지">
+      {% if page > 1 %}<a href="{{ url_for('funds', q=question, type=product_type, risk=risk, page=page-1) }}">이전</a>{% endif %}
+      <span>{{ page }}페이지</span>
+      {% if total > page * 12 %}<a href="{{ url_for('funds', q=question, type=product_type, risk=risk, page=page+1) }}">다음</a>{% endif %}
+    </nav>
+  {% endif %}
+  {% if results %}<p class="muted source">{% if fictional %}가상 시연 데이터{% else %}출처 · 한국지능정보사회진흥원 AI Hub 금융상품·서비스 및 소비자 특성 데이터{% endif %}</p>{% endif %}
+</section>
+{% endblock %}

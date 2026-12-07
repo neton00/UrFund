@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}AI 펀드 추천{% endblock %}
+{% block content %}
+<section class="advisor" data-conversation-url="{{ url_for('conversation') }}" data-csrf="{{ csrf_token() }}">
+  <header class="advisor-heading">
+    <div>
+      <h1>AI 펀드 추천</h1>
+      <p class="muted">투자 목표와 조건을 알려 주세요. 필요한 내용을 더 물어보고 후보를 좁혀 드려요.</p>
+    </div>
+    <button class="secondary" type="button" id="new-conversation">새 대화</button>
+  </header>
+  <div class="advisor-layout">
+    <section class="panel chat-panel" aria-label="펀드 추천 대화">
+      <div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
+      <div class="chat-suggestions" id="chat-suggestions" aria-label="입력 예시">
+        <button type="button" class="secondary" data-example>안정적으로 수익을 얻고 싶어요</button>
+        <button type="button" class="secondary" data-example>배당주 펀드를 비교하고 싶어요</button>
+      </div>
+      <p id="chat-error" class="notice error" role="alert" hidden></p>
+      <form class="chat-composer" id="chat-composer">
+        <label for="chat-input">투자 목표와 조건</label>
+        <textarea id="chat-input" maxlength="{{ max_message_length }}" rows="4" required
+                  placeholder="예: 원금 손실 부담을 줄이고 싶고, 2년 안에 자금을 쓸 계획이에요. 조건에 맞는 펀드를 비교해 주세요."></textarea>
+        <div class="composer-actions">
+          <span id="chat-limit" class="muted small">0 / {{ "{:,}".format(max_message_length) }}</span>
+          <button id="send-message" type="submit">보내기</button>
+        </div>
+      </form>
+      <noscript><p>추천 대화를 사용하려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
+    </section>
+    <aside class="panel advisor-criteria" aria-labelledby="criteria-title">
+      <h2 id="criteria-title">반영한 조건</h2>
+      <p id="criteria-empty" class="muted">대화를 시작하면 적용한 조건과 후보 수가 표시돼요.</p>
+      <dl id="criteria-list" hidden></dl>
+    </aside>
+  </div>
+</section>
+<script src="{{ url_for('static', filename='advisor.js') }}" defer></script>
+{% endblock %}

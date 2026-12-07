@@ -1,0 +1,58 @@
+# Python
+/.venv/
+__pycache__/
+*.py[cod]
+/.ruff_cache/
+/.pytest_cache/
+/.mypy_cache/
+/.coverage
+/htmlcov/
+
+# Local credentials and configuration
+.env
+.env.*
+*.env
+*.local.toml
+*.key
+*.pem
+*.p8
+*.p12
+
+# AI Hub downloads, training artifacts, and local submissions
+/aihub_data/
+/aihubshell
+/data/
+/outputs/
+/submission/
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.gguf
+*.zip
+*.tar.gz
+*.tgz
+*.7z
+
+# Database files and exports. Keep checked-in schema definitions.
+/instance/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.sql
+*.dump
+!/db/schema.sql
+!/db/members.sql
+*.log
+
+# Xcode and macOS
+.DS_Store
+xcuserdata/
+DerivedData/
+*.xcuserstate
+*.xcarchive/
+*.ipa
+*.mobileprovision

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}요청 확인{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <h1>요청을 처리할 수 없어요</h1>
+  <p>{{ message }}</p>
+  <a href="{{ url_for('index') }}">첫 화면으로 돌아가기</a>
+</section>
+{% endblock %}

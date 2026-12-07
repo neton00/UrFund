@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ "회원가입" if registering else "로그인" }}{% endblock %}
+{% block content %}
+<section class="auth">
+  <div class="auth-intro">
+    <strong class="intro-label">펀드 비교 워크스페이스</strong>
+    <h1>상품의 조건을<br>비교해 보세요.</h1>
+    <p>펀드의 위험등급, 만기, 투자전략을 한곳에서 확인할 수 있어요.</p>
+  </div>
+  <div class="panel auth-form">
+    <h2>{{ "회원가입" if registering else "로그인" }}</h2>
+    <form method="post" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if registering %}
+        <label>표시 이름<input name="display_name" required maxlength="40" autocomplete="nickname" value="{{ request.form.get('display_name', '') }}"></label>
+      {% endif %}
+      <label>아이디<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" value="{{ request.form.get('username', '') }}"></label>
+      <label>비밀번호<input name="password" type="password" required maxlength="128" autocomplete="{{ 'new-password' if registering else 'current-password' }}" {% if registering %}minlength="8"{% endif %}></label>
+      <button type="submit">{{ "가입하기" if registering else "로그인" }}</button>
+    </form>
+    <p class="switch">
+      {% if registering %}<a href="{{ url_for('login') }}">로그인으로 돌아가기</a>
+      {% elif config['OPEN_REGISTRATION'] %}<a href="{{ url_for('register') }}">회원가입</a>{% endif %}
+    </p>
+  </div>
+</section>
+{% endblock %}

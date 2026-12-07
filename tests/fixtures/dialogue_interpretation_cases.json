@@ -1,0 +1,246 @@
+[
+  {
+    "id": "period-01", "group": "만기",
+    "question": "비교할 상품의 최대 만기를 어느 정도로 볼까요?",
+    "state": {"priority": "risk_grade"}, "reply": "한 5년?",
+    "expected": {"action": "update", "updates": {"max_maturity_months": 60}}
+  },
+  {
+    "id": "period-02", "group": "만기",
+    "question": "돈을 어느 정도 기간까지 투자할 수 있으세요?",
+    "state": {"priority": "risk_grade"}, "reply": "급하게 쓸 돈은 아니라서 두 해 반 정도까지 괜찮아요.",
+    "expected": {"action": "update", "updates": {"max_maturity_months": 30}}
+  },
+  {
+    "id": "period-03", "group": "만기",
+    "question": "잡아 둔 최대 만기 24개월을 바꿀까요?",
+    "state": {"max_maturity_months": 24}, "reply": "6개월은 너무 빠듯하고, 늦어도 1년 3개월 안에는 끝났으면 해요.",
+    "expected": {"action": "update", "updates": {"max_maturity_months": 15}}
+  },
+  {
+    "id": "period-04", "group": "만기",
+    "question": "최대 만기를 몇 년 또는 몇 개월로 볼까요?",
+    "state": {"priority": "risk_grade"}, "reply": "굳이 기간을 정할 필요는 없어요. 오래 걸려도 돼요.",
+    "expected": {"action": "update", "updates": {"max_maturity_months": null}}
+  },
+  {
+    "id": "period-05", "group": "만기",
+    "question": "만기는 최대 몇 개월까지 괜찮으세요?",
+    "state": {"priority": "risk_grade"}, "reply": "글쎄요. 생각해 둔 건 있는데 가족과 상의하고 알려줄게요.",
+    "expected": {"action": "clarify", "updates": {}}
+  },
+  {
+    "id": "period-06", "group": "만기",
+    "question": "비교할 상품의 최대 만기를 얼마로 볼까요?",
+    "state": {}, "reply": "3 정도면 괜찮을 것 같은데요?",
+    "expected": {"action": "clarify", "updates": {}}
+  },
+  {
+    "id": "period-07", "group": "만기",
+    "question": "최대 만기를 알려 주세요.",
+    "state": {"max_maturity_months": 60}, "reply": "5년은 길다. 내 돈은 1년 지나기 전에 써야 해서 10개월까지만.",
+    "expected": {"action": "update", "updates": {"max_maturity_months": 10}}
+  },
+  {
+    "id": "period-08", "group": "만기",
+    "question": "만기를 최대 얼마까지 잡을까요?",
+    "state": {"priority": "maturity_type"}, "reply": "최소 3년은 가야 해요. 언제 끝나도 되는지는 아직 모르겠어요.",
+    "expected": {"action": "clarify", "updates": {}}
+  },
+  {
+    "id": "type-01", "group": "상품 유형",
+    "question": "비교할 상품 유형이 있나요?",
+    "state": {"max_maturity_months": 60}, "reply": "유형은 딱히 정한 게 없어서 종류 가리지 말고 살펴봐 줘.",
+    "expected": {"action": "update", "updates": {"product_type": null}}
+  },
+  {
+    "id": "type-02", "group": "상품 유형",
+    "question": "어떤 상품 유형을 비교할까요?",
+    "state": {"priority": "risk_grade"}, "reply": "주식 말고 채권을 담는 쪽만 보고 싶어.",
+    "expected": {"action": "update", "updates": {"product_type": "채권형"}}
+  },
+  {
+    "id": "type-03", "group": "상품 유형",
+    "question": "어떤 종류의 펀드를 먼저 볼까요?",
+    "state": {"max_maturity_months": 24}, "reply": "가급적 채권 쪽부터 보고 싶어요. 그래도 다른 유형까지 보여줘도 돼요.",
+    "expected": {"action": "update", "updates": {"product_type": null, "preferred_product_type": "채권형"}}
+  },
+  {
+    "id": "type-04", "group": "상품 유형",
+    "question": "상품 종류를 정했나요?",
+    "state": {"priority": "maturity_type"}, "reply": "주로 주식에 투자하는 펀드만 추려 줘.",
+    "expected": {"action": "update", "updates": {"product_type": "주식형"}}
+  },
+  {
+    "id": "type-05", "group": "상품 유형",
+    "question": "펀드 유형을 알려 주세요.",
+    "state": {"max_maturity_months": 36}, "reply": "은행 정기예금만 보고 싶어요.",
+    "expected": {"action": "unsupported", "updates": {}}
+  },
+  {
+    "id": "type-06", "group": "상품 유형",
+    "question": "채권형에서 찾을까요?",
+    "state": {"priority": "risk_grade", "suggested_product_type": "채권형"}, "reply": "응, 지금 말한 종류로 진행해줘.",
+    "expected": {"action": "update", "updates": {"product_type": "채권형"}}
+  },
+  {
+    "id": "type-07", "group": "상품 유형",
+    "question": "채권형만 보는 조건을 유지할까요?",
+    "state": {"priority": "risk_grade", "product_type": "채권형"}, "reply": "조건이 너무 좁네. 이번엔 종류를 열어 두고 찾아봐.",
+    "expected": {"action": "update", "updates": {"product_type": null}}
+  },
+  {
+    "id": "type-08", "group": "상품 유형",
+    "question": "관심 있는 펀드 유형이 있나요?",
+    "state": {}, "reply": "둘 중에는 모르겠어. 내가 뭘 골라야 할지 감이 안 와.",
+    "expected": {"action": "clarify", "updates": {}}
+  },
+  {
+    "id": "goal-01", "group": "우선순위·조건 변경",
+    "question": "손실 위험과 짧은 만기 중 무엇을 우선할까요?",
+    "state": {"max_maturity_months": 36}, "reply": "기다리는 건 괜찮으니까 돈 잃을 확률이 적은 쪽으로 부탁해요.",
+    "expected": {"action": "update", "updates": {"priority": "risk_grade"}}
+  },
+  {
+    "id": "goal-02", "group": "우선순위·조건 변경",
+    "question": "위험을 낮추는 것과 만기를 당기는 것 중 어떤 쪽이 중요한가요?",
+    "state": {"product_type": "채권형"}, "reply": "조금 더 출렁여도 기다리는 시간이 짧은 편이 낫겠어요.",
+    "expected": {"action": "update", "updates": {"priority": "maturity_type"}}
+  },
+  {
+    "id": "goal-03", "group": "우선순위·조건 변경",
+    "question": "어떤 기준을 가장 먼저 적용할까요?",
+    "state": {}, "reply": "위험도 낮으면 좋겠고 만기도 짧으면 좋겠어요. 어느 쪽을 더 볼지는 모르겠네요.",
+    "expected": {"action": "clarify", "updates": {}}
+  },
+  {
+    "id": "goal-04", "group": "우선순위·조건 변경",
+    "question": "지금은 36개월 이내 채권형을 보고 있어요. 조건을 바꿀까요?",
+    "state": {"product_type": "채권형", "max_maturity_months": 36, "priority": "risk_grade"},
+    "reply": "기간이랑 위험은 그대로 두고 이번엔 주식에 넣는 펀드만 봐보자.",
+    "expected": {"action": "update", "updates": {"product_type": "주식형"}}
+  },
+  {
+    "id": "goal-05", "group": "우선순위·조건 변경",
+    "question": "어떤 조건을 바꿀까요?",
+    "state": {"product_type": "주식형", "max_maturity_months": 60, "priority": "maturity_type"},
+    "reply": "유형은 유지하고 길어도 2년으로 줄여줘. 선택 기준은 손실이 적은 쪽으로 바꿀래.",
+    "expected": {"action": "update", "updates": {"max_maturity_months": 24, "priority": "risk_grade"}}
+  },
+  {
+    "id": "goal-06", "group": "우선순위·조건 변경",
+    "question": "기간이나 우선 기준을 수정할까요?",
+    "state": {"product_type": "채권형", "max_maturity_months": 24, "priority": "risk_grade"},
+    "reply": "이번에는 전체 유형을 보자. 24개월 제한과 우선 기준은 유지해 줘.",
+    "expected": {"action": "update", "updates": {"product_type": null}}
+  },
+  {
+    "id": "goal-07", "group": "우선순위·조건 변경",
+    "question": "낮은 위험과 짧은 만기 중 먼저 볼 기준을 정해 주세요.",
+    "state": {"product_type": "재간접"}, "reply": "앞에 말한 기준부터 보는 게 좋겠어요.",
+    "expected": {"action": "update", "updates": {"priority": "risk_grade"}}
+  },
+  {
+    "id": "goal-08", "group": "우선순위·조건 변경",
+    "question": "만기나 참여할 상품 유형을 바꿀까요?",
+    "state": {"product_type": "주식형", "max_maturity_months": 36},
+    "reply": "주식은 빼고 채권을 담는 펀드만 보고 싶어요. 기간은 길어도 4년이요.",
+    "expected": {"action": "update", "updates": {"product_type": "채권형", "max_maturity_months": 48}}
+  },
+  {
+    "id": "theme-01", "group": "주제 확인",
+    "question": "말씀하신 주제를 배당주로 이해했어요. 이 주제로 볼까요?",
+    "state": {"suggested_theme": "배당주", "priority": "risk_grade"}, "reply": "네, 딱 그쪽 이야기한 거예요. 그렇게 해줘요.",
+    "expected": {"action": "update", "updates": {"theme": "배당주"}}
+  },
+  {
+    "id": "theme-02", "group": "주제 확인",
+    "question": "회사채 관련 상품으로 좁혀서 비교할까요?",
+    "state": {"suggested_theme": "회사채", "max_maturity_months": 24}, "reply": "그렇게 좁힐 필요는 없어요. 투자 주제는 열어 둬요.",
+    "expected": {"action": "update", "updates": {"theme": null}}
+  },
+  {
+    "id": "theme-03", "group": "주제 확인",
+    "question": "말씀하신 내용을 인덱스라고 이해했어요. 해당 주제로 볼까요?",
+    "state": {"suggested_theme": "인덱스"}, "reply": "그거 괜찮을 듯해요. 먼저 그쪽으로 부탁해요.",
+    "expected": {"action": "update", "updates": {"theme": "인덱스"}}
+  },
+  {
+    "id": "theme-04", "group": "주제 확인",
+    "question": "반도체에 투자하는 상품 위주로 비교할까요?",
+    "state": {"suggested_theme": "반도체"}, "reply": "잠깐만요, 지금 제가 그 분야를 고르겠다는 건 아니에요. 조금 생각할게요.",
+    "expected": {"action": "clarify", "updates": {}}
+  },
+  {
+    "id": "theme-05", "group": "주제 확인",
+    "question": "부동산 신탁에 투자하는 리츠 상품으로 볼까요?",
+    "state": {"suggested_theme": "리츠", "product_type": "재간접"}, "reply": "상품 유형은 그대로 두고 방금 제안한 리츠 조건만 더해주세요.",
+    "expected": {"action": "update", "updates": {"theme": "리츠"}}
+  },
+  {
+    "id": "theme-06", "group": "주제 확인",
+    "question": "헬스케어로 좁혀 볼까요?",
+    "state": {"suggested_theme": "헬스케어", "priority": "risk_grade"}, "reply": "아니요. 이번에는 테마가 뭐든 다 괜찮아요.",
+    "expected": {"action": "update", "updates": {"theme": null}}
+  },
+  {
+    "id": "theme-07", "group": "주제 확인",
+    "question": "투자 주제를 국공채로 좁힐까요?",
+    "state": {"suggested_theme": "국공채", "max_maturity_months": 36}, "reply": "좋아요, 국공채로 보되 3년은 너무 길어요. 2년까지만 보여줘요.",
+    "expected": {"action": "update", "updates": {"theme": "국공채", "max_maturity_months": 24}}
+  },
+  {
+    "id": "theme-08", "group": "주제 확인",
+    "question": "해외주식으로 보고 싶으신 걸까요?",
+    "state": {"suggested_theme": "해외주식"}, "reply": "조금 보류해도 될까요? 아직 확정 못 했어요.",
+    "expected": {"action": "clarify", "updates": {}}
+  },
+  {
+    "id": "other-01", "group": "후속 질문·지원 범위",
+    "question": "비교할 상품 유형을 알려 주세요.",
+    "state": {"max_maturity_months": 36}, "reply": "잠깐, 너는 무슨 서비스야?",
+    "expected": {"action": "about", "updates": {}}
+  },
+  {
+    "id": "other-02", "group": "후속 질문·지원 범위",
+    "question": "두 후보 A와 B를 비교했어요. 궁금한 점이 있나요?",
+    "state": {"last_candidates": ["A", "B"]}, "reply": "방금 보여준 두 펀드는 각각 뭘 담는 상품이야?",
+    "expected": {"action": "product_details", "updates": {}}
+  },
+  {
+    "id": "other-03", "group": "후속 질문·지원 범위",
+    "question": "상품의 최대 만기를 얼마로 잡을까요?",
+    "state": {"product_type": "채권형"}, "reply": "만기는 3년이면 되는데 중간에 아무 조건 없이 돈을 빼는 게 꼭 가능해야 해요.",
+    "expected": {"action": "unsupported", "updates": {}}
+  },
+  {
+    "id": "other-04", "group": "후속 질문·지원 범위",
+    "question": "어떤 기준을 우선할까요?",
+    "state": {}, "reply": "수익률이 제일 높은 것만 보여줘. 위험도는 나중에 볼게.",
+    "expected": {"action": "unsupported", "updates": {}}
+  },
+  {
+    "id": "other-05", "group": "후속 질문·지원 범위",
+    "question": "전체 유형 또는 특정 유형 중 어디서 비교할까요?",
+    "state": {"max_maturity_months": 24}, "reply": "은행보다 덜 벌어도 원금을 무조건 돌려받는다는 보장이 있어야 해요.",
+    "expected": {"action": "unsupported", "updates": {}}
+  },
+  {
+    "id": "other-06", "group": "후속 질문·지원 범위",
+    "question": "직전 상품 후보의 어떤 점이 궁금하세요?",
+    "state": {"last_candidates": ["A", "B"], "priority": "risk_grade"}, "reply": "첫 번째 펀드가 어떤 데에 투자하는지 조금 설명해줘.",
+    "expected": {"action": "product_details", "updates": {}}
+  },
+  {
+    "id": "other-07", "group": "후속 질문·지원 범위",
+    "question": "카탈로그에서 조회할 상품 유형을 알려 주세요.",
+    "state": {"priority": "risk_grade"}, "reply": "아 그렇구나, 내가 착각했어.",
+    "expected": {"action": "clarify", "updates": {}}
+  },
+  {
+    "id": "other-08", "group": "후속 질문·지원 범위",
+    "question": "어떤 기준을 우선으로 비교할까요?",
+    "state": {"max_maturity_months": 36}, "reply": "수익률은 됐고, 손실 위험이 낮은 후보부터 살펴보고 싶어요.",
+    "expected": {"action": "update", "updates": {"priority": "risk_grade"}}
+  }
+]
