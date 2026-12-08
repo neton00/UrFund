@@ -1,0 +1,4 @@
+PRODUCT_BUNDLE_IDENTIFIER = com.urfund.icu
+URFUND_API_BASE_URL[sdk=iphonesimulator*] = http:/$()/localhost:5000
+
+#include? "Debug.local.xcconfig"

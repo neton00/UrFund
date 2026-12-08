@@ -27,10 +27,7 @@ struct UrFundApp: App {
                 }
             }
             .task {
-                await store.perform {
-                    store.member = try await store.api.refresh()
-                    store.openRegistration = store.api.openRegistration
-                }
+                await store.restoreSession()
             }
             .tint(Color(red: 0.06, green: 0.36, blue: 0.28))
             .alert("UrFund", isPresented: Binding(
@@ -52,7 +49,16 @@ final class AppStore {
     var notice: String?
     var busy = false
     var openRegistration = false
+    private(set) var sessionLoaded = false
     let api = UrFundAPI()
+
+    func restoreSession() async {
+        await perform {
+            member = try await api.refresh()
+            openRegistration = api.openRegistration
+            sessionLoaded = true
+        }
+    }
 
     func perform(_ work: @MainActor () async throws -> Void) async {
         guard !busy else { return }
@@ -109,6 +115,12 @@ private struct AuthScreen: View {
                         Button(registering ? "로그인으로 돌아가기" : "회원가입") {
                             registering.toggle()
                             password = ""
+                        }
+                        .disabled(store.busy)
+                    }
+                    if !store.sessionLoaded {
+                        Button("서버 연결 다시 시도") {
+                            Task { await store.restoreSession() }
                         }
                         .disabled(store.busy)
                     }

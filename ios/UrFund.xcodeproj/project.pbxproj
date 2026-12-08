@@ -10,7 +10,8 @@
         0C1000000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = API.swift; sourceTree = "<group>"; };
         0C1000000000000000000013 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
         0C1000000000000000000014 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = UrFund.app; sourceTree = BUILT_PRODUCTS_DIR; };
-        0C1000000000000000000021 = {isa = PBXGroup; children = (0C1000000000000000000022, 0C1000000000000000000023); sourceTree = "<group>"; };
+        0C1000000000000000000015 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Debug.xcconfig; sourceTree = "<group>"; };
+        0C1000000000000000000021 = {isa = PBXGroup; children = (0C1000000000000000000022, 0C1000000000000000000015, 0C1000000000000000000023); sourceTree = "<group>"; };
         0C1000000000000000000022 = {isa = PBXGroup; children = (0C1000000000000000000011, 0C1000000000000000000012, 0C1000000000000000000013); path = UrFund; sourceTree = "<group>"; };
         0C1000000000000000000023 = {isa = PBXGroup; children = (0C1000000000000000000014); name = Products; sourceTree = "<group>"; };
         0C1000000000000000000031 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0C1000000000000000000001, 0C1000000000000000000002); runOnlyForDeploymentPostprocessing = 0; };
@@ -47,17 +48,16 @@
         0C1000000000000000000072 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; name = Release; };
         0C1000000000000000000073 = {
             isa = XCBuildConfiguration;
+            baseConfigurationReference = 0C1000000000000000000015;
             buildSettings = {
                 CODE_SIGN_STYLE = Automatic;
                 GENERATE_INFOPLIST_FILE = NO;
                 INFOPLIST_FILE = UrFund/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-                PRODUCT_BUNDLE_IDENTIFIER = com.urfund.icu;
                 PRODUCT_NAME = UrFund;
                 SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
                 SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
                 TARGETED_DEVICE_FAMILY = 1;
-                URFUND_API_BASE_URL = "http://localhost:5000";
             };
             name = Debug;
         };

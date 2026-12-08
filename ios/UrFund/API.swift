@@ -1,4 +1,43 @@
 import Foundation
+#if DEBUG && !targetEnvironment(simulator)
+import Security
+
+private final class DevelopmentServerTrust: NSObject, URLSessionDelegate {
+    private let host: String
+    private let port: Int
+    private let certificateData: Data
+
+    init?(url: URL?, encodedCertificate: String?) {
+        guard let url, url.scheme == "https", let host = url.host,
+              let encodedCertificate, let data = Data(base64Encoded: encodedCertificate),
+              SecCertificateCreateWithData(nil, data as CFData) != nil
+        else { return nil }
+        self.host = host
+        self.port = url.port ?? 443
+        self.certificateData = data
+    }
+
+    func urlSession(
+        _ session: URLSession, didReceive challenge: URLAuthenticationChallenge
+    ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        let protectionSpace = challenge.protectionSpace
+        guard protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              protectionSpace.host.caseInsensitiveCompare(host) == .orderedSame,
+              protectionSpace.port == port
+        else { return (.performDefaultHandling, nil) }
+
+        guard let trust = protectionSpace.serverTrust,
+              let anchor = SecCertificateCreateWithData(nil, certificateData as CFData),
+              SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, host as CFString)) == errSecSuccess,
+              SecTrustSetAnchorCertificates(trust, [anchor] as CFArray) == errSecSuccess,
+              SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
+              SecTrustEvaluateWithError(trust, nil)
+        else { return (.cancelAuthenticationChallenge, nil) }
+
+        return (.useCredential, URLCredential(trust: trust))
+    }
+}
+#endif
 
 struct Member: Decodable, Identifiable {
     let id: Int
@@ -88,7 +127,10 @@ struct APIError: LocalizedError {
 @MainActor
 final class UrFundAPI {
     private let baseURL: URL?
-    private let session = URLSession(configuration: .ephemeral)
+    private let session: URLSession
+    #if DEBUG && !targetEnvironment(simulator)
+    private let usesDevelopmentServerTrust: Bool
+    #endif
     private let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -99,7 +141,16 @@ final class UrFundAPI {
 
     init() {
         let value = Bundle.main.object(forInfoDictionaryKey: "UrFundAPIBaseURL") as? String
-        baseURL = value.flatMap(URL.init(string:))
+        let url = value.flatMap(URL.init(string:))
+        baseURL = url
+        #if DEBUG && !targetEnvironment(simulator)
+        let certificate = Bundle.main.object(forInfoDictionaryKey: "UrFundDevelopmentCA") as? String
+        let trust = DevelopmentServerTrust(url: url, encodedCertificate: certificate)
+        usesDevelopmentServerTrust = trust != nil
+        session = URLSession(configuration: .ephemeral, delegate: trust, delegateQueue: nil)
+        #else
+        session = URLSession(configuration: .ephemeral)
+        #endif
     }
 
     func refresh() async throws -> Member? {
@@ -168,14 +219,20 @@ final class UrFundAPI {
         body: [String: String]? = nil,
         query: [URLQueryItem] = []
     ) async throws -> T {
-        #if DEBUG
+        #if DEBUG && targetEnvironment(simulator)
         let allowedSchemes = ["http", "https"]
         #else
         let allowedSchemes = ["https"]
         #endif
         guard let baseURL, allowedSchemes.contains(baseURL.scheme ?? ""),
               let host = baseURL.host, !host.isEmpty
-        else { throw APIError("앱의 API 서버 주소를 확인해 주세요.") }
+        else {
+            #if DEBUG && targetEnvironment(simulator)
+            throw APIError("앱의 API 서버 주소를 확인해 주세요.")
+            #else
+            throw APIError("이 빌드에는 iPhone에서 접속 가능한 HTTPS API 서버 주소가 필요해요.")
+            #endif
+        }
         let endpoint = path.split(separator: "/").reduce(baseURL) { url, component in
             url.appendingPathComponent(String(component), isDirectory: false)
         }
@@ -183,7 +240,15 @@ final class UrFundAPI {
         else { throw APIError("API 요청 주소가 올바르지 않습니다.") }
         if !query.isEmpty { parts.queryItems = query }
         guard let url = parts.url else { throw APIError("API 요청 주소가 올바르지 않습니다.") }
-        let timeout: TimeInterval = path == "api/conversation" ? 60 : 15
+        #if DEBUG && targetEnvironment(simulator)
+        let loopbackHosts = ["localhost", "127.0.0.1", "::1", "[::1]"]
+        let conversationTimeout: TimeInterval = loopbackHosts.contains(host) ? 600 : 60
+        #elseif DEBUG
+        let conversationTimeout: TimeInterval = usesDevelopmentServerTrust ? 600 : 60
+        #else
+        let conversationTimeout: TimeInterval = 60
+        #endif
+        let timeout: TimeInterval = path == "api/conversation" ? conversationTimeout : 15
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {

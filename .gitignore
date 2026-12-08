@@ -50,6 +50,7 @@ __pycache__/
 
 # Xcode and macOS
 .DS_Store
+/ios/Config/Debug.local.xcconfig
 xcuserdata/
 DerivedData/
 *.xcuserstate

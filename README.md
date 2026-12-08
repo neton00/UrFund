@@ -172,6 +172,22 @@ uv run --locked flask --app src.fund_compare.web_app:create_app run --host 127.0
 
 ## iPhone 앱
 
-Mac에서 `ios/UrFund.xcodeproj`를 Xcode로 열고 UrFund 대상을 iOS 17 이상 시뮬레이터에서 실행한다. 같은 Mac에서 Flask를 실행했다면 Debug의 기본 API 주소인 `http://localhost:5000`을 사용할 수 있다. 다른 기기의 Flask 서버를 쓰면 Xcode의 **Build Settings → URFUND_API_BASE_URL**을 기기에서 접근 가능한 서버 주소로 변경한다. 실제 iPhone에는 Apple 개발 팀과 고유한 Bundle Identifier를 선택하고, 로그인 테스트에는 접근 가능한 HTTPS 주소를 사용한다.
+Mac에서 `ios/UrFund.xcodeproj`를 Xcode로 연다. iOS 17 이상 시뮬레이터용 Debug 빌드는 기본으로 Mac의 `http://localhost:5000`을 사용한다.
+
+**iPhone 13 Pro에서 실행**
+
+1. USB로 연결하고 iPhone의 잠금을 푼 뒤 Mac을 신뢰한다. iPhone의 **설정 → 개인정보 보호 및 보안 → 개발자 모드**를 켠다.
+2. Xcode의 **Signing & Capabilities**에서 Apple 개발 팀을 선택한다. 기본 Bundle Identifier를 해당 팀에 등록할 수 없으면 고유한 값으로 바꾼다.
+3. iPhone에서 접속할 수 있는 HTTPS API 주소를 Debug의 `URFUND_API_BASE_URL`에 설정한다. 개인 설정은 Git에 포함되지 않는 `ios/Config/Debug.local.xcconfig`에 아래 형식으로 둘 수 있다. `/$()/`는 Xcode 설정 파일에서 URL의 `//`를 표현하는 방식이다.
+
+   ```xcconfig
+   URFUND_API_BASE_URL[sdk=iphoneos*] = https:/$()/api.example.com
+   ```
+
+   로컬 개발 CA로 서버 인증서를 발급했다면 같은 파일의 `URFUND_DEVELOPMENT_CA[sdk=iphoneos*]`에 개발 CA의 공개 DER 인증서를 Base64로 인코딩해 설정한다. 실기기용 Debug 빌드는 지정된 HTTPS 서버에만 이 인증서를 사용한다.
+
+4. Xcode에서 `UrFund` Scheme과 연결된 iPhone 13 Pro를 선택하고 `⌘R`을 누른다. 처음 연결할 때 로컬 네트워크 권한을 묻는 화면이 뜨면 허용하고, 필요하면 로그인 화면의 **서버 연결 다시 시도**를 누른다.
+
+Intel Mac에서는 잠금 파일의 macOS용 PyTorch를 설치할 수 없다. 모델을 사용하는 시연은 Ubuntu에서 가상 카탈로그로 Flask를 실행하고, 그 서버의 HTTPS 주소를 iPhone 빌드에 설정한다.
 
 SwiftUI 앱은 Flask의 `/api/session`, `/api/register`, `/api/login`, `/api/logout`, `/api/account`, `/api/funds`, `/api/conversation`, `/api/admin/members`를 사용한다. 펀드 비교 탭에서 이전 답변, 적용한 조건, 후보 수, 생성 설명과 자료 출처를 확인할 수 있다. 회원관리는 웹 화면과 같은 계정 DB에서 처리하며 로그인 세션은 각각 유지한다. iPhone 앱의 실제 빌드와 배포는 Apple 개발 환경에서 검증한다.

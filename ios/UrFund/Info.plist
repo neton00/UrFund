@@ -40,5 +40,7 @@
     <string>UrFund의 개발용 API 서버에 연결해 회원 정보와 펀드 상품을 조회합니다.</string>
     <key>UrFundAPIBaseURL</key>
     <string>$(URFUND_API_BASE_URL)</string>
+    <key>UrFundDevelopmentCA</key>
+    <string>$(URFUND_DEVELOPMENT_CA)</string>
 </dict>
 </plist>
