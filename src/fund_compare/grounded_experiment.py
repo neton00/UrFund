@@ -10,7 +10,7 @@ from .common import parser, read_config, read_jsonl, write_json, write_jsonl
 from .contrast import MATURITY, RISK, TRAIN_QUESTIONS
 from .recommend import (
     CLARIFY, catalog_candidates, check_explanation, comparison_text, explanation_example, facts_for,
-    priority_example, read_priority, requires_clarification,
+    priority_example, read_priority, read_value, requires_clarification,
 )
 
 TRAIN_ROUTING = {
@@ -211,6 +211,7 @@ def evaluate(model_bundle, test_rows, batch_size):
         counts["correct_priority"] += priority == row["priority"]
         counts["correct_product"] += selected_id == expected_id
         counts["generated_explanations"] += raw is not None
+        counts["json_valid_explanations"] += raw is not None and read_value(raw, "explanation") is not None
         counts["verified_explanations"] += verified is not None
         counts["fallback_explanations"] += raw is not None and verified is None
         counts["correct_and_verified"] += correct and verified is not None
@@ -239,6 +240,14 @@ def evaluate(model_bundle, test_rows, batch_size):
 
     return {
         **counts,
+        "explanation_json_valid_rate": (
+            counts["json_valid_explanations"] / counts["generated_explanations"]
+            if counts["generated_explanations"] else None
+        ),
+        "explanation_fact_match_rate_given_valid_json": (
+            counts["verified_explanations"] / counts["json_valid_explanations"]
+            if counts["json_valid_explanations"] else None
+        ),
         "unique_contrast_questions": len({row["question"] for row in test_rows}),
         "pairs": len(pairs),
         "pairs_correct_with_fallback": sum(scores[RISK, 0][0] and scores[MATURITY, 0][0] for scores in pairs.values()),
