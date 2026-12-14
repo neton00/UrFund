@@ -5,7 +5,7 @@ requires-python = ">=3.11,<3.12"
 dependencies = [
     "argon2-cffi>=25.1.0,<26",
     "torch==2.14.1",
-    "transformers>=5.26.0,<6",
+    "transformers>=5.27.0,<6",
     "peft",
     "accelerate",
     "flask>=3.1.3",
